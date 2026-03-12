@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="en" id="html-root">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Map Explorer — FuzzyGeo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+:root{ --bg:#0E0F14;--bg2:#141620;--bg3:#1a1d2e;--border:#1E2130;--text:#E2E8F0;--text2:#8B95A8;--text3:#5A6070;--accent:#00FFB2;--violet:#7B61FF;--map-filter:hue-rotate(200deg) saturate(0.6) brightness(0.65); }
+html.light{ --bg:#F0F2F8;--bg2:#FFFFFF;--bg3:#EEF0F8;--border:#D8DCF0;--text:#1A1D2E;--text2:#4A5070;--text3:#8890B0;--accent:#00AA78;--violet:#5B41EF;--map-filter:hue-rotate(0deg) saturate(1) brightness(1); }
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'Inter',sans-serif;background:var(--bg);overflow:hidden;height:100vh;}
+::-webkit-scrollbar{width:4px;} ::-webkit-scrollbar-track{background:transparent;} ::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
+#explorer-map{position:fixed;inset:0;z-index:1;filter:var(--map-filter);transition:filter 0.4s;}
+.panel{position:fixed;z-index:10;background:color-mix(in srgb,var(--bg2) 94%,transparent);border:1px solid var(--border);border-radius:14px;backdrop-filter:blur(14px);transition:background 0.3s,border-color 0.3s;}
+.nav-sidebar{left:0;top:0;bottom:0;width:60px;border-radius:0;display:flex;flex-direction:column;align-items:center;padding:14px 0;gap:6px;}
+.left-panel{left:72px;top:14px;width:248px;padding:14px;max-height:calc(100vh - 28px);overflow-y:auto;}
+.right-panel{right:14px;top:14px;width:290px;max-height:calc(100vh - 28px);overflow-y:auto;padding:14px;}
+.tools-bar{left:72px;bottom:14px;padding:8px 12px;display:flex;gap:6px;flex-wrap:wrap;}
+.nav-btn{width:40px;height:40px;border-radius:10px;display:flex;align-items:center;justify-content:center;color:var(--text3);text-decoration:none;transition:all 0.2s;}
+.nav-btn:hover,.nav-btn.active{background:color-mix(in srgb,var(--accent) 15%,transparent);color:var(--accent);}
+.nav-btn.active{border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);}
+.slabel{font-family:'Space Mono',monospace;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--text3);margin-bottom:8px;display:flex;align-items:center;gap:6px;}
+.toggle-row{display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border-radius:8px;cursor:pointer;transition:background 0.2s;}
+.toggle-row:hover{background:color-mix(in srgb,var(--accent) 8%,transparent);}
+.sw{width:34px;height:18px;border-radius:9px;position:relative;transition:background 0.2s;cursor:pointer;flex-shrink:0;}
+.sw-knob{width:14px;height:14px;border-radius:50%;background:white;position:absolute;top:2px;left:2px;transition:transform 0.2s;}
+.sw.on{background:var(--accent);} .sw.off{background:var(--border);}
+.sw.on .sw-knob{transform:translateX(16px);}
+.tool-btn{padding:6px 12px;border-radius:8px;cursor:pointer;font-size:11px;font-family:'Space Mono',monospace;transition:all 0.2s;border:1px solid var(--border);color:var(--text2);background:transparent;}
+.tool-btn:hover,.tool-btn.active{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent);}
+.poi-card{border-radius:10px;padding:10px;margin-bottom:7px;border:1px solid var(--border);background:color-mix(in srgb,var(--bg3) 60%,transparent);cursor:pointer;transition:all 0.2s;}
+.poi-card:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 6%,transparent);}
+.poss-bar{height:3px;background:var(--border);border-radius:2px;overflow:hidden;}
+.poss-fill{height:100%;background:linear-gradient(90deg,var(--violet),var(--accent));border-radius:2px;transition:width 0.8s;}
+.badge{border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;font-family:'Space Mono',monospace;text-transform:uppercase;}
+.stat-box{background:color-mix(in srgb,var(--bg3) 60%,transparent);border:1px solid var(--border);border-radius:9px;padding:10px;text-align:center;}
+.search-bar{background:var(--bg3);border:1px solid var(--border);border-radius:10px;padding:7px 12px;display:flex;align-items:center;gap:7px;transition:border-color 0.2s;}
+.search-bar:focus-within{border-color:var(--accent);}
+.search-bar input{background:transparent;border:none;outline:none;color:var(--text);font-family:'Inter',sans-serif;font-size:13px;flex:1;}
+.search-bar input::placeholder{color:var(--text3);}
+@keyframes pulse{0%,100%{opacity:.4}50%{opacity:1}}
+.pulse-dot{animation:pulse 1.5s ease infinite;}
+</style>
+</head>
+<body>
+
+<div id="explorer-map"></div>
+
+<!-- Nav Sidebar -->
+<div class="panel nav-sidebar">
+  <div style="width:34px;height:34px;background:linear-gradient(135deg,var(--accent),var(--violet));border-radius:9px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;">
+    <svg width="16" height="16" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+  </div>
+  <a href="/"        class="nav-btn" title="Dashboard"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg></a>
+  <a href="/map"     class="nav-btn active" title="Map Explorer"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg></a>
+  <a href="/analytics" class="nav-btn" title="Analytics"><svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg></a>
+  <div style="flex:1;"></div>
+  <!-- Theme toggle -->
+  <div title="Toggle Theme" onclick="toggleTheme()" style="cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:3px;margin-bottom:4px;">
+    <span id="th-icon" style="font-size:16px;">🌙</span>
+  </div>
+</div>
+
+<!-- Left Panel -->
+<div class="panel left-panel">
+  <div class="slabel"><div style="width:7px;height:7px;border-radius:50%;background:var(--accent);" class="pulse-dot"></div><span style="color:var(--accent);">Map Explorer</span></div>
+
+  <!-- Search -->
+  <div class="search-bar" style="margin-bottom:12px;">
+    <svg width="14" height="14" fill="none" viewBox="0 0 24 24" stroke="var(--text3)" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+    <input type="text" id="loc-search" placeholder="Search location..." onkeydown="if(event.key==='Enter') searchLoc()"/>
+    <button onclick="searchLoc()" style="color:var(--accent);background:none;border:none;cursor:pointer;font-weight:700;">→</button>
+  </div>
+
+  <!-- Stats -->
+  <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px;">
+    <div class="stat-box"><div style="font-size:18px;font-weight:700;font-family:'Syne',sans-serif;color:var(--accent);" id="s-pois">0</div><div style="font-size:10px;color:var(--text3);margin-top:2px;">POIs</div></div>
+    <div class="stat-box"><div style="font-size:18px;font-weight:700;font-family:'Syne',sans-serif;color:var(--violet);">6</div><div style="font-size:10px;color:var(--text3);margin-top:2px;">Types</div></div>
+    <div class="stat-box"><div style="font-size:18px;font-weight:700;font-family:'Syne',sans-serif;color:#F59E0B;" id="s-rad">2km</div><div style="font-size:10px;color:var(--text3);margin-top:2px;">Radius</div></div>
+  </div>
+
+  <!-- Layer toggles -->
+  <div class="slabel">POI Layers</div>
+  <div id="layer-toggles"></div>
+
+  <!-- Radius -->
+  <div style="margin-top:12px;">
+    <div style="display:flex;justify-content:space-between;margin-bottom:6px;">
+      <span style="font-size:11px;color:var(--text3);">Search Radius</span>
+      <span style="font-size:11px;font-family:'Space Mono',monospace;color:var(--accent);" id="rad-label">2.0 km</span>
+    </div>
+    <input type="range" id="rad-slider" min="500" max="10000" step="500" value="2000"
+      oninput="updateRadius(this.value)" style="width:100%;accent-color:var(--accent);cursor:pointer;">
+  </div>
+</div>
+
+<!-- Right Panel — POI Results -->
+<div class="panel right-panel">
+  <div class="slabel"><span style="color:var(--violet);">📍</span><span style="color:var(--violet);">POI Results</span></div>
+  <div id="poi-list"></div>
+  <div id="poi-empty" style="text-align:center;padding:30px 10px;">
+    <div style="font-size:32px;margin-bottom:8px;">🗺️</div>
+    <div style="font-size:12px;color:var(--text3);">Click anywhere on the map to explore nearby POIs and see their addresses.</div>
+  </div>
+</div>
+
+<!-- Tools Bar -->
+<div class="panel tools-bar">
+  <button class="tool-btn" id="tb-measure" onclick="toggleMeasure()">📏 Measure</button>
+  <button class="tool-btn" onclick="drawBuffer()">⭕ Buffer</button>
+  <button class="tool-btn" onclick="clearAll()">🗑 Clear</button>
+  <button class="tool-btn" onclick="fitAll()">⤢ Fit All</button>
+  <button class="tool-btn" onclick="toggleTheme()" id="th-btn">☀️ Light Mode</button>
+  <button class="tool-btn" onclick="window.location.href='/'">← Dashboard</button>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+<script>
+// ── Theme ─────────────────────────────────────────────────────────────────────
+let isDark=true;
+function toggleTheme(){
+  isDark=!isDark;
+  document.getElementById('html-root').classList.toggle('light',!isDark);
+  document.getElementById('th-icon').textContent=isDark?'🌙':'☀️';
+  document.getElementById('th-btn').textContent=isDark?'☀️ Light Mode':'🌙 Dark Mode';
+  localStorage.setItem('theme',isDark?'dark':'light');
+}
+if(localStorage.getItem('theme')==='light') toggleTheme();
+
+// ── Map ───────────────────────────────────────────────────────────────────────
+const MAP_CENTER=[17.3850,78.4867];
+const TYPE_COLORS={hospital:'#EF4444',school:'#3B82F6',restaurant:'#F59E0B',pharmacy:'#10B981',station:'#8B5CF6',park:'#84CC16'};
+const TYPE_ICONS={hospital:'🏥',school:'🏫',restaurant:'🍽️',pharmacy:'💊',station:'🚉',park:'🌿'};
+const LANDMARKS={"charminar":[17.3616,78.4747],"hussain sagar":[17.4239,78.4738],"secunderabad station":[17.4344,78.5013],"hitech city":[17.4435,78.3772],"banjara hills":[17.4126,78.4483],"golconda fort":[17.3833,78.4011],"ameerpet":[17.4375,78.4483]};
+
+const map=L.map('explorer-map',{zoomControl:false,attributionControl:false}).setView(MAP_CENTER,13);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+L.control.zoom({position:'bottomright'}).addTo(map);
+
+const cluster=L.markerClusterGroup({iconCreateFunction:c=>L.divIcon({html:`<div style="background:linear-gradient(135deg,#7B61FF,#00FFB2);color:#fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2px solid #fff3">${c.getChildCount()}</div>`,className:'',iconSize:[32,32]})});
+map.addLayer(cluster);
+
+let allPois=[],activeTypes=new Set(['hospital','school','restaurant','pharmacy','station','park']),radiusM=2000;
+let radiusCircle=null,centerMark=null,measuring=false,measurePts=[],measureLines=[];
+
+// ── Layer toggles ─────────────────────────────────────────────────────────────
+function buildToggles(){
+  document.getElementById('layer-toggles').innerHTML=['hospital','school','restaurant','pharmacy','station','park'].map(t=>`
+    <div class="toggle-row" onclick="toggleLayer('${t}')">
+      <div style="display:flex;align-items:center;gap:8px;">
+        <span style="font-size:15px;">${TYPE_ICONS[t]}</span>
+        <span style="font-size:12px;color:var(--text);text-transform:capitalize;">${t}s</span>
+      </div>
+      <div class="sw on" id="sw-${t}"><div class="sw-knob"></div></div>
+    </div>`).join('');
+}
+
+function toggleLayer(t){
+  const sw=document.getElementById(`sw-${t}`);
+  if(activeTypes.has(t)){activeTypes.delete(t);sw.classList.replace('on','off');}
+  else{activeTypes.add(t);sw.classList.replace('off','on');}
+  refreshMarkers();
+}
+
+function refreshMarkers(){
+  cluster.clearLayers();
+  let count=0;
+  allPois.forEach(poi=>{
+    if(!activeTypes.has(poi.type)) return;
+    count++;
+    const color=TYPE_COLORS[poi.type]||'#888',icon=TYPE_ICONS[poi.type]||'📌';
+    L.marker([poi.lat,poi.lon],{icon:L.divIcon({
+      html:`<div style="background:${color};width:28px;height:28px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff4;box-shadow:0 2px 6px #0006;display:flex;align-items:center;justify-content:center;"><span style="transform:rotate(45deg);font-size:12px;">${icon}</span></div>`,
+      className:'',iconSize:[28,28],iconAnchor:[14,28]
+    })}).bindPopup(`<div style="font-family:Inter;min-width:160px;"><b>${poi.name}</b><br><span style="font-size:11px;color:#888;">📍 ${poi.address||'Hyderabad'}</span><br><span style="font-size:11px;color:#888;">${poi.type} · ⭐${poi.rating}</span></div>`).addTo(cluster);
+  });
+  document.getElementById('s-pois').textContent=count;
+}
+
+async function loadPois(){
+  try{
+    const r=await fetch('/api/pois'),data=await r.json();
+    allPois=data.pois||[];
+    refreshMarkers();
+    if(allPois.length>0) fitAll();
+  }catch(e){console.warn('POIs failed',e);}
+}
+
+// ── Map click ─────────────────────────────────────────────────────────────────
+map.on('click',e=>{
+  if(measuring){handleMeasure(e.latlng);return;}
+  exploreAt(e.latlng.lat,e.latlng.lng);
+});
+
+async function exploreAt(lat,lon){
+  if(radiusCircle) map.removeLayer(radiusCircle);
+  if(centerMark)   map.removeLayer(centerMark);
+  centerMark=L.circleMarker([lat,lon],{radius:8,fillColor:'#00FFB2',color:'#00FFB2',weight:2,opacity:1,fillOpacity:0.9}).addTo(map);
+  radiusCircle=L.circle([lat,lon],{radius:radiusM,color:'#7B61FF',fillColor:'#7B61FF',fillOpacity:0.05,weight:1.5,dashArray:'6,6'}).addTo(map);
+  document.getElementById('poi-empty').style.display='none';
+  document.getElementById('poi-list').innerHTML='<div style="text-align:center;padding:16px;color:var(--text3);font-size:12px;">Loading nearby POIs...</div>';
+  try{
+    const types=Array.from(activeTypes);
+    const t=types[Math.floor(Math.random()*types.length)]||'hospital';
+    const r=await fetch('/api/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:`Find ${t}s near this location`,session_id:'explorer'})});
+    const data=await r.json();
+    renderPois(data.results||[]);
+  }catch(e){renderPois([]);}
+}
+
+function renderPois(pois){
+  const box=document.getElementById('poi-list');
+  if(!pois.length){box.innerHTML='<div style="text-align:center;padding:16px;color:var(--text3);font-size:12px;">No results. Try a different location.</div>';return;}
+  box.innerHTML=pois.map(p=>{
+    const color=TYPE_COLORS[p.type]||'#888',icon=TYPE_ICONS[p.type]||'📌';
+    const pct=Math.round((p.possibility||0)*100);
+    const addr=p.address||'Hyderabad, Telangana';
+    return `<div class="poi-card">
+      <div style="display:flex;align-items:start;justify-content:space-between;gap:6px;margin-bottom:4px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text);">${icon} ${p.name}</div>
+        <span class="badge" style="background:${color}20;color:${color};flex-shrink:0;">${p.type}</span>
+      </div>
+      <div style="font-size:11px;color:var(--text3);margin-bottom:4px;">📍 ${addr}</div>
+      <div style="display:flex;justify-content:space-between;font-size:11px;color:var(--text3);margin-bottom:6px;">
+        <span>📏 ${p.distance_m}m</span><span>⭐ ${p.rating||'N/A'}</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <div class="poss-bar" style="flex:1;"><div class="poss-fill" style="width:${pct}%"></div></div>
+        <span style="font-family:'Space Mono',monospace;font-size:10px;color:var(--accent);">${pct}%</span>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// ── Tools ─────────────────────────────────────────────────────────────────────
+function toggleMeasure(){
+  measuring=!measuring;
+  document.getElementById('tb-measure').classList.toggle('active',measuring);
+  if(!measuring){measurePts=[];measureLines.forEach(l=>map.removeLayer(l));measureLines=[];}
+}
+function handleMeasure(latlng){
+  measurePts.push(latlng);
+  if(measurePts.length>1){
+    const prev=measurePts[measurePts.length-2];
+    const line=L.polyline([prev,latlng],{color:'#00FFB2',weight:2,dashArray:'4,4'}).addTo(map);
+    measureLines.push(line);
+    L.popup().setLatLng(latlng).setContent(`<span style="font-family:Space Mono;font-size:11px;">${(latlng.distanceTo(prev)/1000).toFixed(2)} km</span>`).openOn(map);
+  }
+}
+function drawBuffer(){
+  const c=map.getCenter();
+  if(radiusCircle) map.removeLayer(radiusCircle);
+  radiusCircle=L.circle([c.lat,c.lng],{radius:radiusM,color:'#F59E0B',fillColor:'#F59E0B',fillOpacity:0.07,weight:2,dashArray:'8,4'}).addTo(map);
+}
+function clearAll(){
+  if(radiusCircle){map.removeLayer(radiusCircle);radiusCircle=null;}
+  if(centerMark){map.removeLayer(centerMark);centerMark=null;}
+  measureLines.forEach(l=>map.removeLayer(l));measureLines=[];measurePts=[];measuring=false;
+  document.getElementById('tb-measure').classList.remove('active');
+  document.getElementById('poi-list').innerHTML='';
+  document.getElementById('poi-empty').style.display='block';
+}
+function fitAll(){
+  if(allPois.length>0) map.fitBounds(L.latLngBounds(allPois.map(p=>[p.lat,p.lon])).pad(0.1));
+}
+function updateRadius(v){
+  radiusM=parseInt(v);
+  document.getElementById('rad-label').textContent=(radiusM/1000).toFixed(1)+' km';
+  document.getElementById('s-rad').textContent=(radiusM/1000).toFixed(1)+'km';
+}
+function searchLoc(){
+  const q=document.getElementById('loc-search').value.toLowerCase().trim();
+  for(const[name,coords] of Object.entries(LANDMARKS)){
+    if(name.includes(q)||q.includes(name.split(' ')[0])){map.setView(coords,15);exploreAt(coords[0],coords[1]);return;}
+  }
+}
+
+buildToggles(); loadPois();
+</script>
+</body>
+</html>

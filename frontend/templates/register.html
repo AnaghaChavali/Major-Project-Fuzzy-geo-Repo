@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>FuzzyGeo — Create Account</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'Outfit', sans-serif; min-height: 100vh; }
+
+    #map-bg {
+      position: fixed; inset: 0; z-index: 0;
+      filter: saturate(0.75) brightness(1.05);
+    }
+    .overlay {
+      position: fixed; inset: 0; z-index: 1;
+      background: linear-gradient(135deg,
+        rgba(238,242,255,0.60) 0%,
+        rgba(240,253,244,0.50) 50%,
+        rgba(255,255,255,0.58) 100%);
+    }
+    .page {
+      position: relative; z-index: 2;
+      min-height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      padding: 40px 24px;
+    }
+    .card {
+      width: 100%; max-width: 440px;
+      background: rgba(255,255,255,0.93);
+      backdrop-filter: blur(24px);
+      border: 1px solid rgba(255,255,255,0.95);
+      border-radius: 24px; padding: 40px;
+      box-shadow: 0 8px 40px rgba(0,80,160,0.12), 0 2px 8px rgba(0,0,0,0.06);
+      animation: cardIn .5s cubic-bezier(.16,1,.3,1) both;
+    }
+    @keyframes cardIn { from{opacity:0;transform:translateY(22px) scale(.97)} to{opacity:1;transform:none} }
+    .logo { display:flex; align-items:center; gap:12px; margin-bottom:28px; }
+    .logo-icon {
+      width:46px; height:46px; border-radius:14px;
+      background:linear-gradient(135deg,#10B981,#6366F1);
+      display:flex; align-items:center; justify-content:center;
+      font-family:'Space Mono',monospace; font-size:17px; color:#fff; font-weight:700;
+      box-shadow:0 4px 14px rgba(16,185,129,.3);
+    }
+    .logo-name { font-size:20px; font-weight:700; color:#0F172A; letter-spacing:-.5px; }
+    .logo-sub  { font-size:11px; color:#64748B; margin-top:1px; }
+    .badge {
+      display:inline-flex; align-items:center; gap:6px;
+      background:linear-gradient(135deg,#ECFDF5,#EEF2FF);
+      border:1px solid #A7F3D0; border-radius:20px; padding:4px 12px;
+      font-size:11px; color:#065F46; font-weight:500; margin-bottom:20px;
+    }
+    h1 { font-size:24px; font-weight:700; color:#0F172A; margin-bottom:5px; }
+    .sub { font-size:13px; color:#64748B; margin-bottom:28px; line-height:1.6; }
+    .flash { border-radius:12px; padding:12px 16px; font-size:13px; margin-bottom:18px; display:none; }
+    .flash.error   { background:#FEF2F2; border:1px solid #FECACA; color:#DC2626; }
+    .flash.success { background:#F0FDF4; border:1px solid #BBF7D0; color:#16A34A; }
+    .flash.show    { display:block; animation:shake .3s; }
+    @keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-5px)} 75%{transform:translateX(5px)} }
+    .field { margin-bottom:14px; }
+    label { display:block; font-size:12px; font-weight:600; color:#374151; letter-spacing:.4px; text-transform:uppercase; margin-bottom:7px; }
+    .input-wrap { position:relative; }
+    .input-icon { position:absolute; left:14px; top:50%; transform:translateY(-50%); font-size:15px; pointer-events:none; opacity:.45; }
+    input[type="text"], input[type="password"], input[type="email"] {
+      width:100%; background:#F8FAFC; border:1.5px solid #E2E8F0; border-radius:12px;
+      padding:12px 14px 12px 42px; font-size:14px; font-family:'Outfit',sans-serif;
+      color:#0F172A; outline:none; transition:border-color .2s, box-shadow .2s, background .2s;
+    }
+    input:focus { border-color:#10B981; background:#fff; box-shadow:0 0 0 3px rgba(16,185,129,.12); }
+    input.err   { border-color:#EF4444; box-shadow:0 0 0 3px rgba(239,68,68,.1); }
+    .hint { font-size:11px; color:#94A3B8; margin-top:5px; }
+    .eye-btn { position:absolute; right:12px; top:50%; transform:translateY(-50%); background:none; border:none; cursor:pointer; font-size:15px; opacity:.4; padding:4px; transition:opacity .2s; }
+    .eye-btn:hover { opacity:.8; }
+
+    /* Strength bar */
+    .str-bar { height:3px; background:#E2E8F0; border-radius:2px; margin-top:8px; overflow:hidden; }
+    .str-fill { height:100%; border-radius:2px; width:0; transition:width .3s, background .3s; }
+    .str-lbl  { font-size:11px; color:#94A3B8; margin-top:4px; }
+    .rules { margin-top:8px; }
+    .rule { font-size:11px; color:#94A3B8; display:flex; align-items:center; gap:6px; margin-bottom:3px; transition:color .2s; }
+    .rule .dot { width:6px; height:6px; border-radius:50%; background:#E2E8F0; flex-shrink:0; transition:background .2s; }
+    .rule.ok { color:#10B981; }
+    .rule.ok .dot { background:#10B981; }
+
+    .btn {
+      width:100%; padding:13px;
+      background:linear-gradient(135deg,#10B981,#6366F1);
+      border:none; border-radius:12px; color:#fff; font-size:15px; font-weight:600;
+      font-family:'Outfit',sans-serif; cursor:pointer;
+      transition:transform .15s, box-shadow .15s;
+      margin-top:8px; position:relative;
+      box-shadow:0 4px 14px rgba(16,185,129,.3);
+    }
+    .btn:hover  { transform:translateY(-1px); box-shadow:0 8px 22px rgba(16,185,129,.35); }
+    .btn:active { transform:translateY(0); }
+    .btn:disabled { opacity:.5; cursor:not-allowed; transform:none; }
+    .btn-sp { display:none; width:16px; height:16px; border:2px solid rgba(255,255,255,.4); border-top-color:#fff; border-radius:50%; animation:spin .7s linear infinite; position:absolute; right:16px; top:50%; transform:translateY(-50%); }
+    @keyframes spin { to { transform:translateY(-50%) rotate(360deg); } }
+    .divider { display:flex; align-items:center; gap:12px; color:#CBD5E1; font-size:12px; margin:20px 0; }
+    .divider::before,.divider::after { content:''; flex:1; height:1px; background:#E2E8F0; }
+    .footer { text-align:center; font-size:13px; color:#64748B; margin-top:16px; }
+    .footer a { color:#6366F1; font-weight:600; text-decoration:none; }
+    .footer a:hover { text-decoration:underline; }
+    .leaflet-control-attribution,.leaflet-control-zoom { display:none!important; }
+  </style>
+</head>
+<body>
+  <div id="map-bg"></div>
+  <div class="overlay"></div>
+  <div class="page">
+    <div class="card">
+      <div class="logo">
+        <div class="logo-icon">F~</div>
+        <div>
+          <div class="logo-name">FuzzyGeo</div>
+          <div class="logo-sub">Spatial Query System · Hyderabad</div>
+        </div>
+      </div>
+      <div class="badge">🌿 &nbsp;Join the spatial research platform</div>
+      <h1>Create account</h1>
+      <p class="sub">Register to start exploring Hyderabad with AI-powered fuzzy queries</p>
+
+      {% with messages = get_flashed_messages(with_categories=true) %}
+        {% for cat, msg in messages %}
+          <div class="flash {{ cat }} show">{{ msg }}</div>
+        {% endfor %}
+      {% endwith %}
+      <div class="flash error" id="errBox"></div>
+
+      <form id="regForm" method="POST" action="/register">
+        <div class="field">
+          <label>Full Name</label>
+          <div class="input-wrap">
+            <span class="input-icon">✦</span>
+            <input type="text" name="fullname" placeholder="Your full name" required/>
+          </div>
+        </div>
+        <div class="field">
+          <label>Username</label>
+          <div class="input-wrap">
+            <span class="input-icon">👤</span>
+            <input type="text" name="username" id="uname" placeholder="Choose a username" autocomplete="username" required/>
+          </div>
+          <p class="hint">Letters, numbers, underscores · min 3 characters</p>
+        </div>
+        <div class="field">
+          <label>Email <span style="font-weight:400;color:#94A3B8">(optional)</span></label>
+          <div class="input-wrap">
+            <span class="input-icon">@</span>
+            <input type="email" name="email" placeholder="your@email.com" autocomplete="email"/>
+          </div>
+        </div>
+        <div class="field">
+          <label>Password</label>
+          <div class="input-wrap">
+            <span class="input-icon">🔒</span>
+            <input type="password" name="password" id="pwd" placeholder="Create a strong password" autocomplete="new-password" required oninput="checkPwd(this.value)"/>
+            <button type="button" class="eye-btn" onclick="togglePwd('pwd',this)">👁</button>
+          </div>
+          <div class="str-bar"><div class="str-fill" id="strFill"></div></div>
+          <div class="str-lbl" id="strLbl"></div>
+          <div class="rules">
+            <div class="rule" id="r1"><span class="dot"></span>At least 6 characters</div>
+            <div class="rule" id="r2"><span class="dot"></span>One uppercase letter</div>
+            <div class="rule" id="r3"><span class="dot"></span>One number</div>
+          </div>
+        </div>
+        <div class="field">
+          <label>Confirm Password</label>
+          <div class="input-wrap">
+            <span class="input-icon">🔒</span>
+            <input type="password" name="confirm_password" id="cpwd" placeholder="Repeat your password" autocomplete="new-password" required oninput="checkMatch()"/>
+            <button type="button" class="eye-btn" onclick="togglePwd('cpwd',this)">👁</button>
+          </div>
+          <p class="hint" id="matchHint"></p>
+        </div>
+        <button class="btn" type="submit" id="regBtn">
+          Create Account &nbsp;→
+          <span class="btn-sp" id="sp"></span>
+        </button>
+      </form>
+      <div class="divider">or</div>
+      <div class="footer">Already have an account? <a href="/login">Sign in →</a></div>
+    </div>
+  </div>
+  <script>
+    const map = L.map('map-bg',{zoomControl:false,attributionControl:false,dragging:false,scrollWheelZoom:false,doubleClickZoom:false,keyboard:false}).setView([17.4435,78.3772],13);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+    let angle=Math.PI;
+    setInterval(()=>{ angle+=0.003; map.setView([17.4435+Math.sin(angle)*0.018,78.3772+Math.cos(angle)*0.018],13,{animate:true,duration:3}); },4000);
+
+    function togglePwd(id,btn){const i=document.getElementById(id);i.type=i.type==='password'?'text':'password';btn.textContent=i.type==='password'?'👁':'🙈';}
+    function checkPwd(v){
+      const fill=document.getElementById('strFill'),lbl=document.getElementById('strLbl');
+      const r1=document.getElementById('r1'),r2=document.getElementById('r2'),r3=document.getElementById('r3');
+      const ok1=v.length>=6,ok2=/[A-Z]/.test(v),ok3=/[0-9]/.test(v),ok4=/[^A-Za-z0-9]/.test(v),ok5=v.length>=10;
+      r1.className='rule'+(ok1?' ok':''); r2.className='rule'+(ok2?' ok':''); r3.className='rule'+(ok3?' ok':'');
+      const score=[ok1,ok2,ok3,ok4,ok5].filter(Boolean).length;
+      const colors=['#EF4444','#F97316','#EAB308','#10B981','#10B981'];
+      const labels=['Too weak','Weak','Fair','Strong','Very strong'];
+      const widths=['20%','40%','60%','80%','100%'];
+      fill.style.width=v.length===0?'0%':widths[score-1]||'20%';
+      fill.style.background=v.length===0?'':colors[score-1]||colors[0];
+      lbl.textContent=v.length===0?'':labels[score-1]||labels[0];
+      lbl.style.color=v.length===0?'':colors[score-1]||colors[0];
+      checkMatch();
+    }
+    function checkMatch(){
+      const p=document.getElementById('pwd').value,c=document.getElementById('cpwd').value;
+      const h=document.getElementById('matchHint');
+      if(!c){h.textContent='';return;}
+      h.textContent=p===c?'✓ Passwords match':'✗ Passwords do not match';
+      h.style.color=p===c?'#10B981':'#EF4444';
+    }
+    document.getElementById('regForm').addEventListener('submit',function(e){
+      const err=document.getElementById('errBox');
+      const p=document.getElementById('pwd').value,c=document.getElementById('cpwd').value;
+      const u=document.getElementById('uname').value;
+      if(p!==c){e.preventDefault();err.textContent='Passwords do not match.';err.classList.add('show');return;}
+      if(p.length<6){e.preventDefault();err.textContent='Password must be at least 6 characters.';err.classList.add('show');return;}
+      if(!/^[A-Za-z0-9_]{3,}$/.test(u)){e.preventDefault();err.textContent='Username invalid (min 3 chars, letters/numbers/underscores).';err.classList.add('show');return;}
+      document.getElementById('regBtn').disabled=true;
+      document.getElementById('sp').style.display='block';
+    });
+  </script>
+</body>
+</html>

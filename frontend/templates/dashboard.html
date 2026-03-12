@@ -1,0 +1,618 @@
+<!DOCTYPE html>
+<html lang="en" id="html-root">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FuzzyGeo — Spatial NLUI Research System</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Syne:wght@400;600;700;800&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.css"/>
+<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.4.1/dist/MarkerCluster.Default.css"/>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+/* ── CSS Variables for Light/Dark ── */
+:root {
+  --bg:        #0E0F14;
+  --bg2:       #141620;
+  --bg3:       #1a1d2e;
+  --border:    #1E2130;
+  --text:      #E2E8F0;
+  --text2:     #8B95A8;
+  --text3:     #5A6070;
+  --accent:    #00FFB2;
+  --violet:    #7B61FF;
+  --card-sh:   0 2px 12px rgba(0,0,0,0.4);
+  --map-filter: hue-rotate(200deg) saturate(0.6) brightness(0.65);
+}
+html.light {
+  --bg:        #F0F2F8;
+  --bg2:       #FFFFFF;
+  --bg3:       #EEF0F8;
+  --border:    #D8DCF0;
+  --text:      #1A1D2E;
+  --text2:     #4A5070;
+  --text3:     #8890B0;
+  --accent:    #00AA78;
+  --violet:    #5B41EF;
+  --card-sh:   0 2px 12px rgba(0,0,0,0.08);
+  --map-filter: hue-rotate(0deg) saturate(1) brightness(1);
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); height: 100vh; overflow: hidden; transition: background 0.3s, color 0.3s; }
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+/* Layout */
+.app-layout { display: grid; grid-template-columns: 60px 295px 1fr 285px; grid-template-rows: 54px 1fr 210px; height: 100vh; }
+.topbar    { grid-column: 2/5; grid-row: 1; background: var(--bg2); border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; padding: 0 20px; box-shadow: var(--card-sh); transition: background 0.3s, border-color 0.3s; }
+.sidebar   { grid-column: 1; grid-row: 1/4; background: var(--bg2); border-right: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding: 12px 0; gap: 6px; transition: background 0.3s; }
+.panel-left  { grid-column: 2; grid-row: 2/4; background: var(--bg); border-right: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; transition: background 0.3s; }
+.panel-map   { grid-column: 3; grid-row: 2; background: #0a0c10; position: relative; overflow: hidden; }
+.panel-right { grid-column: 4; grid-row: 2/4; background: var(--bg); border-left: 1px solid var(--border); overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding: 8px; transition: background 0.3s; }
+.panel-results { grid-column: 3; grid-row: 3; background: var(--bg2); border-top: 1px solid var(--border); overflow: auto; transition: background 0.3s; }
+#dash-map { width: 100%; height: 100%; filter: var(--map-filter); transition: filter 0.4s; }
+
+/* Cards */
+.card { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px; padding: 14px; box-shadow: var(--card-sh); transition: background 0.3s, border-color 0.3s; }
+
+/* Query box */
+.query-box { background: var(--bg3); border: 1px solid var(--border); border-radius: 10px; padding: 12px; transition: border-color 0.2s, background 0.3s; }
+.query-box:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 15%, transparent); }
+.query-box textarea { background: transparent; border: none; outline: none; color: var(--text); font-family: 'Inter', sans-serif; font-size: 14px; width: 100%; resize: none; }
+.query-box textarea::placeholder { color: var(--text3); }
+
+/* Run button */
+.btn-run { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 80%, black)); color: #0a0f0a; border: none; border-radius: 8px; padding: 7px 16px; font-size: 13px; font-weight: 700; cursor: pointer; transition: opacity 0.2s; }
+.btn-run:hover { opacity: 0.85; }
+.btn-run:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Theme toggle */
+.theme-btn { width: 38px; height: 22px; border-radius: 11px; border: 1px solid var(--border); background: var(--bg3); cursor: pointer; position: relative; transition: background 0.3s; display: flex; align-items: center; padding: 2px; }
+.theme-knob { width: 16px; height: 16px; border-radius: 50%; background: var(--accent); transition: transform 0.3s; }
+html.light .theme-knob { transform: translateX(16px); }
+
+/* Chips */
+.chip { background: var(--bg3); border: 1px solid var(--border); border-radius: 20px; padding: 4px 11px; font-size: 11px; color: var(--text2); cursor: pointer; transition: all 0.2s; white-space: nowrap; }
+.chip:hover { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+
+/* Agents */
+.agent-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg); margin-bottom: 5px; transition: background 0.2s; }
+.agent-icon { width: 28px; height: 28px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+
+/* Map overlays */
+.map-badge { position: absolute; top: 10px; z-index: 999; background: rgba(14,15,20,0.88); border: 1px solid #1E2130; border-radius: 8px; padding: 5px 12px; font-size: 11px; font-family: 'Space Mono', monospace; backdrop-filter: blur(6px); }
+.map-loading { position: absolute; inset: 0; z-index: 1000; background: rgba(14,15,20,0.85); display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 10px; }
+
+/* Results table */
+.rtable { width: 100%; border-collapse: collapse; font-size: 12px; }
+.rtable th { text-align: left; padding: 8px 14px; color: var(--text3); font-family: 'Space Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; background: var(--bg2); position: sticky; top: 0; border-bottom: 1px solid var(--border); transition: background 0.3s; }
+.rtable td { padding: 8px 14px; border-bottom: 1px solid var(--border); color: var(--text); transition: background 0.2s; }
+.rtable tr:hover td { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.rtable tr:last-child td { border-bottom: none; }
+
+/* Poss bar */
+.poss-bar { height: 4px; background: var(--border); border-radius: 2px; overflow: hidden; display: inline-block; width: 70px; vertical-align: middle; margin-right: 6px; }
+.poss-fill { height: 100%; background: linear-gradient(90deg, var(--violet), var(--accent)); border-radius: 2px; }
+
+/* Badges */
+.badge { border-radius: 4px; padding: 2px 7px; font-size: 10px; font-weight: 700; font-family: 'Space Mono', monospace; text-transform: uppercase; }
+.badge-hospital   { background: #EF444420; color: #EF4444; }
+.badge-school     { background: #3B82F620; color: #3B82F6; }
+.badge-restaurant { background: #F59E0B20; color: #F59E0B; }
+.badge-pharmacy   { background: #10B98120; color: #10B981; }
+.badge-station    { background: #8B5CF620; color: #8B5CF6; }
+.badge-park       { background: #84CC1620; color: #84CC16; }
+
+/* Chat bubbles */
+.chat-user  { background: color-mix(in srgb, var(--violet) 20%, transparent); border: 1px solid color-mix(in srgb, var(--violet) 30%, transparent); border-radius: 12px 12px 4px 12px; padding: 8px 12px; margin-left: auto; max-width: 88%; font-size: 12px; color: var(--text); }
+.chat-agent { background: var(--bg2); border: 1px solid var(--border); border-radius: 12px 12px 12px 4px; padding: 8px 12px; max-width: 96%; font-size: 12px; color: var(--text); }
+
+/* Animations */
+@keyframes spin    { to { transform: rotate(360deg); } }
+@keyframes pulse   { 0%,100%{opacity:.4} 50%{opacity:1} }
+@keyframes slideUp { from{opacity:0;transform:translateY(8px)} to{opacity:1;transform:translateY(0)} }
+.spinner  { width: 16px; height: 16px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; }
+.pulse-dot { animation: pulse 1.5s ease infinite; }
+.slide-up  { animation: slideUp 0.3s ease; }
+
+/* Nav */
+.nav-link { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: var(--text3); text-decoration: none; transition: all 0.2s; }
+.nav-link:hover, .nav-link.active { background: color-mix(in srgb, var(--accent) 15%, transparent); color: var(--accent); }
+.nav-link.active { border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); }
+
+/* Section labels */
+.slabel { font-family: 'Space Mono', monospace; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.1em; color: var(--text3); margin-bottom: 8px; display: flex; align-items: center; gap: 6px; }
+
+/* Address cell */
+.addr-cell { font-size: 10px; color: var(--text3); max-width: 180px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+</style>
+</head>
+<body>
+<div class="app-layout">
+
+  <!-- SIDEBAR -->
+  <nav class="sidebar">
+    <div style="width:36px;height:36px;background:linear-gradient(135deg,var(--accent),var(--violet));border-radius:10px;display:flex;align-items:center;justify-content:center;margin-bottom:8px;flex-shrink:0;">
+      <svg width="18" height="18" fill="none" viewBox="0 0 24 24" stroke="white" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+    </div>
+    <a href="/"        class="nav-link active" title="Dashboard">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+    </a>
+    <a href="/map"     class="nav-link" title="Map Explorer">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 20l-5.447-2.724A1 1 0 013 16.382V5.618a1 1 0 011.447-.894L9 7m0 13l6-3m-6 3V7m6 10l4.553 2.276A1 1 0 0021 18.382V7.618a1 1 0 00-.553-.894L15 4m0 13V4m0 0L9 7"/></svg>
+    </a>
+    <a href="/analytics" class="nav-link" title="Analytics">
+      <svg width="20" height="20" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+    </a>
+    <div style="flex:1;"></div>
+    <!-- Theme toggle in sidebar -->
+    <div title="Toggle Light/Dark" style="display:flex;flex-direction:column;align-items:center;gap:4px;margin-bottom:4px;">
+      <span style="font-size:14px;" id="theme-icon-side">🌙</span>
+      <button class="theme-btn" id="theme-btn-side" onclick="toggleTheme()">
+        <div class="theme-knob" id="theme-knob-side"></div>
+      </button>
+    </div>
+  </nav>
+
+  <!-- TOP BAR -->
+  <header class="topbar">
+    <div>
+      <div style="font-family:'Syne',sans-serif;font-weight:700;font-size:15px;color:var(--text);">FuzzyGeo — Spatial NLUI Research System</div>
+      <div style="font-family:'Space Mono',monospace;font-size:10px;color:var(--text3);margin-top:2px;">Fuzzy Grammar & Possibility Theory · Hyderabad, India</div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <!-- Light/Dark toggle -->
+      <div style="display:flex;align-items:center;gap:8px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;padding:5px 12px;cursor:pointer;" onclick="toggleTheme()">
+        <span id="theme-icon-top" style="font-size:14px;">🌙</span>
+        <span style="font-size:12px;color:var(--text2);font-weight:500;" id="theme-label">Dark Mode</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;background:var(--bg3);border:1px solid var(--border);border-radius:8px;padding:5px 12px;">
+        <div style="width:7px;height:7px;border-radius:50%;background:#00BB88;" class="pulse-dot"></div>
+        <span style="font-family:'Space Mono',monospace;font-size:11px;color:var(--text2);">ollama/llama3</span>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;background:color-mix(in srgb,var(--accent) 10%,transparent);border:1px solid color-mix(in srgb,var(--accent) 30%,transparent);border-radius:8px;padding:5px 12px;">
+        <span style="color:var(--accent);font-size:12px;">●</span>
+        <span style="font-size:12px;color:var(--accent);font-weight:600;">System Online</span>
+      </div>
+      <!-- User + Logout -->
+      <div style="display:flex;align-items:center;gap:8px;margin-left:4px;">
+        <div style="display:flex;align-items:center;gap:8px;background:var(--bg3);border:1px solid var(--border);border-radius:20px;padding:5px 12px 5px 8px;">
+          <div style="width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--violet),var(--accent));display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;color:#0A0B10;">
+            {{ fullname[0].upper() if fullname else '?' }}
+          </div>
+          <span style="font-size:12px;font-weight:500;color:var(--text);">{{ fullname or username }}</span>
+        </div>
+        <a href="/logout" title="Sign out" style="display:flex;align-items:center;gap:6px;background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2);border-radius:8px;padding:6px 12px;text-decoration:none;color:#EF4444;font-size:12px;font-weight:600;transition:all 0.2s;" onmouseover="this.style.background='rgba(239,68,68,0.15)'" onmouseout="this.style.background='rgba(239,68,68,0.08)'">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          Logout
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <!-- LEFT PANEL -->
+  <div class="panel-left">
+
+    <!-- Query Input -->
+    <div class="card">
+      <div class="slabel"><span style="color:var(--accent);">◈</span><span style="color:var(--accent);">Natural Language Query</span></div>
+      <div class="query-box">
+        <textarea id="query-input" rows="3" placeholder="e.g. Find hospitals near Charminar...&#10;Show schools within 2km of Ameerpet"></textarea>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:8px;">
+          <span style="font-family:'Space Mono',monospace;font-size:10px;color:var(--text3);" id="char-count">0 chars</span>
+          <button class="btn-run" id="run-btn" onclick="executeQuery()">Run Query →</button>
+        </div>
+      </div>
+      <div style="margin-top:10px;">
+        <div style="font-size:11px;color:var(--text3);margin-bottom:6px;">Try these queries:</div>
+        <div id="suggestion-chips" style="display:flex;flex-wrap:wrap;gap:5px;"></div>
+      </div>
+    </div>
+
+    <!-- Fuzzy Meter -->
+    <div class="card">
+      <div class="slabel"><span style="color:var(--violet);">⚡</span><span style="color:var(--violet);">Fuzzy Interpretation</span></div>
+      <div style="display:flex;align-items:center;gap:14px;">
+        <div style="flex-shrink:0;">
+          <svg width="88" height="88" viewBox="0 0 88 88">
+            <circle cx="44" cy="44" r="34" fill="none" stroke="var(--border)" stroke-width="7"/>
+            <circle cx="44" cy="44" r="34" fill="none" stroke="url(#fg1)" stroke-width="7"
+              stroke-linecap="round" stroke-dasharray="213.6" id="poss-arc"
+              stroke-dashoffset="213.6" transform="rotate(-90 44 44)"
+              style="transition:stroke-dashoffset 1s ease;"/>
+            <defs><linearGradient id="fg1" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="#7B61FF"/><stop offset="100%" stop-color="#00FFB2"/>
+            </linearGradient></defs>
+            <text x="44" y="48" text-anchor="middle" fill="var(--text)" font-size="14" font-weight="700" id="poss-pct" font-family="Space Mono,monospace">--</text>
+          </svg>
+        </div>
+        <div style="flex:1;">
+          <div style="font-size:10px;color:var(--text3);margin-bottom:3px;">Detected Term</div>
+          <div style="font-family:'Space Mono',monospace;font-size:13px;font-weight:700;color:var(--accent);margin-bottom:8px;" id="fuzzy-term">—</div>
+          <div style="font-size:10px;color:var(--text3);margin-bottom:3px;">Search Radius</div>
+          <div style="font-family:'Space Mono',monospace;font-size:12px;color:var(--text2);margin-bottom:6px;" id="fuzzy-radius">—</div>
+          <div style="font-size:11px;color:var(--text3);" id="fuzzy-interp">Run a query to see interpretation</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- History -->
+    <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column;">
+      <div class="slabel">
+        <span>🕐</span> Query History
+        <span id="hist-count" style="margin-left:auto;background:var(--bg3);padding:1px 8px;border-radius:10px;font-size:10px;color:var(--text2);">0</span>
+      </div>
+      <div id="history-list" style="flex:1;overflow-y:auto;">
+        <div style="text-align:center;padding:20px;color:var(--text3);font-size:11px;">No queries yet</div>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- MAP PANEL -->
+  <div class="panel-map">
+    <div id="dash-map"></div>
+    <div class="map-badge" id="result-badge" style="left:10px;color:#00FFB2;">0 results</div>
+    <div class="map-badge" id="radius-badge" style="right:10px;color:#8B95A8;">Ready</div>
+    <div class="map-loading" id="map-loading" style="display:none;">
+      <div class="spinner"></div>
+      <div style="font-family:'Space Mono',monospace;font-size:12px;color:#00FFB2;">Processing spatial query...</div>
+    </div>
+  </div>
+
+  <!-- RIGHT PANEL -->
+  <div class="panel-right">
+    <!-- Agents -->
+    <div class="card">
+      <div class="slabel">
+        <div style="width:7px;height:7px;border-radius:50%;background:var(--accent);" class="pulse-dot"></div>
+        <span style="color:var(--accent);">AI Agent Activity</span>
+      </div>
+      <div id="agent-list"></div>
+    </div>
+
+    <!-- Chat -->
+    <div class="card" style="flex:1;overflow:hidden;display:flex;flex-direction:column;min-height:0;">
+      <div class="slabel"><span style="color:var(--violet);">💬</span><span style="color:var(--violet);">Agent Chat</span></div>
+      <div id="chat-messages" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;min-height:0;"></div>
+      <div id="action-panel" style="margin-top:8px;display:none;flex-shrink:0;">
+        <div style="font-size:10px;color:var(--text3);margin-bottom:5px;">Suggestions:</div>
+        <div id="action-chips" style="display:flex;flex-wrap:wrap;gap:4px;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RESULTS PANEL -->
+  <div class="panel-results">
+    <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 16px;border-bottom:1px solid var(--border);background:var(--bg2);position:sticky;top:0;z-index:10;">
+      <div class="slabel" style="margin:0;"><span>📋</span> Spatial Results</div>
+      <div style="font-family:'Space Mono',monospace;font-size:10px;color:var(--text3);" id="result-summary">No query executed</div>
+    </div>
+    <table class="rtable">
+      <thead>
+        <tr>
+          <th style="width:22%;">Name</th>
+          <th style="width:10%;">Type</th>
+          <th style="width:10%;">Distance</th>
+          <th style="width:8%;">Rating</th>
+          <th style="width:22%;">Address</th>
+          <th style="width:28%;">Possibility Score</th>
+        </tr>
+      </thead>
+      <tbody id="results-tbody">
+        <tr>
+          <td colspan="6" style="text-align:center;padding:28px;color:var(--text3);">
+            <div style="font-size:24px;margin-bottom:8px;">🔍</div>
+            <div style="font-family:'Space Mono',monospace;font-size:11px;">Enter a spatial query above to see results</div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+</div><!-- /app-layout -->
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.markercluster@1.4.1/dist/leaflet.markercluster.js"></script>
+<script>
+// ── Theme ─────────────────────────────────────────────────────────────────────
+let isDark = true;
+function toggleTheme() {
+  isDark = !isDark;
+  const html = document.getElementById('html-root');
+  html.classList.toggle('light', !isDark);
+  document.getElementById('theme-label').textContent   = isDark ? 'Dark Mode'  : 'Light Mode';
+  document.getElementById('theme-icon-top').textContent  = isDark ? '🌙' : '☀️';
+  document.getElementById('theme-icon-side').textContent = isDark ? '🌙' : '☀️';
+  localStorage.setItem('theme', isDark ? 'dark' : 'light');
+}
+// Load saved theme
+if(localStorage.getItem('theme') === 'light') toggleTheme();
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+const SESSION_ID  = 'sess_' + Math.random().toString(36).substr(2,9);
+const MAP_CENTER  = [17.3850, 78.4867];
+const MAP_ZOOM    = 13;
+const TYPE_ICONS  = { hospital:'🏥', school:'🏫', restaurant:'🍽️', pharmacy:'💊', station:'🚉', park:'🌿', hotel:'🏨' };
+const TYPE_COLORS = { hospital:'#EF4444', school:'#3B82F6', restaurant:'#F59E0B', pharmacy:'#10B981', station:'#8B5CF6', park:'#84CC16' };
+const AGENT_DEFS  = [
+  { id:'clarification', name:'Query Clarification', icon:'🔍', color:'#F59E0B' },
+  { id:'context',       name:'Context Memory',      icon:'🧠', color:'#3B82F6' },
+  { id:'fuzzy',         name:'Fuzzy Interpreter',   icon:'〰️', color:'#8B5CF6' },
+  { id:'spatial',       name:'Spatial Analyst',     icon:'📍', color:'#00FFB2' },
+  { id:'suggestion',    name:'Suggestion Engine',   icon:'💡', color:'#F97316' },
+];
+
+// ── Map ───────────────────────────────────────────────────────────────────────
+const map = L.map('dash-map', { zoomControl:false, attributionControl:false }).setView(MAP_CENTER, MAP_ZOOM);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png').addTo(map);
+L.control.zoom({ position:'bottomright' }).addTo(map);
+const cluster = L.markerClusterGroup({
+  iconCreateFunction: c => L.divIcon({
+    html:`<div style="background:linear-gradient(135deg,#7B61FF,#00FFB2);color:#fff;border-radius:50%;width:32px;height:32px;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:700;border:2px solid #fff4">${c.getChildCount()}</div>`,
+    className:'', iconSize:[32,32]
+  })
+});
+map.addLayer(cluster);
+let radiusCircle=null, centerMark=null;
+
+// ── Agents ────────────────────────────────────────────────────────────────────
+function initAgents() {
+  document.getElementById('agent-list').innerHTML = AGENT_DEFS.map(a => `
+    <div class="agent-item" id="agent-${a.id}">
+      <div class="agent-icon" style="background:${a.color}15;border:1px solid ${a.color}30;" id="icon-${a.id}">${a.icon}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-size:12px;font-weight:600;color:var(--text);">${a.name}</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:1px;" id="status-${a.id}">Idle</div>
+      </div>
+      <div style="width:7px;height:7px;border-radius:50%;background:var(--text3);flex-shrink:0;" id="dot-${a.id}"></div>
+    </div>`).join('');
+}
+
+function setAgent(id, status, msg) {
+  const el=document.getElementById(`agent-${id}`),st=document.getElementById(`status-${id}`),dot=document.getElementById(`dot-${id}`);
+  if(!el) return;
+  const dc={ idle:'var(--text3)', thinking:'#F59E0B', processing:'#00FFB2', explaining:'#7B61FF' };
+  const bc={ idle:'var(--bg)', thinking:'#F59E0B08', processing:'#00FFB210', explaining:'#7B61FF10' };
+  el.style.background=bc[status]||'var(--bg)'; dot.style.background=dc[status]||'var(--text3)';
+  st.textContent=(msg||status).substring(0,45); st.style.color=dc[status]||'var(--text3)';
+}
+
+function playAgents(log) {
+  AGENT_DEFS.forEach(a=>setAgent(a.id,'idle','Idle'));
+  const m2={'Query Clarification Agent':'clarification','Conversational Context Agent':'context','Fuzzy Interpretation Agent':'fuzzy','Spatial Analyst Agent':'spatial','Suggestion Agent':'suggestion'};
+  log.forEach((e,i)=>setTimeout(()=>{
+    const id=m2[e.agent]; if(id) setAgent(id,e.status,e.message);
+    if(i===log.length-1) setTimeout(()=>AGENT_DEFS.forEach(a=>setAgent(a.id,'idle','Done ✓')),800);
+  },i*280));
+}
+
+// ── Chat ──────────────────────────────────────────────────────────────────────
+function addChat(text,isUser=false,label=null){
+  const box=document.getElementById('chat-messages');
+  const div=document.createElement('div'); div.className='slide-up';
+  const lbl=label?`<div style="font-size:10px;color:var(--violet);font-family:'Space Mono',monospace;margin-bottom:4px;">${label}</div>`:'';
+  div.innerHTML=isUser
+    ?`<div class="chat-user">${text}</div>`
+    :`<div class="chat-agent">${lbl}${text}</div>`;
+  box.appendChild(div); box.scrollTop=box.scrollHeight;
+}
+
+// ── Fuzzy ─────────────────────────────────────────────────────────────────────
+function updateFuzzy(info){
+  const pct=Math.round((info.possibility||0)*100);
+  document.getElementById('poss-arc').style.strokeDashoffset=213.6-(pct/100)*213.6;
+  document.getElementById('poss-pct').textContent=pct+'%';
+  document.getElementById('fuzzy-term').textContent='"'+(info.term||'near')+'"';
+  document.getElementById('fuzzy-radius').textContent=(info.radius_km||2)+' km radius';
+  document.getElementById('fuzzy-interp').textContent=info.interpretation||'';
+}
+
+// ── Map update ────────────────────────────────────────────────────────────────
+function updateMap(results,coords,radiusM){
+  cluster.clearLayers();
+  if(centerMark){map.removeLayer(centerMark);centerMark=null;}
+  if(radiusCircle){map.removeLayer(radiusCircle);radiusCircle=null;}
+  if(!coords||coords.length<2) return;
+  const [lat,lon]=coords;
+
+  centerMark=L.circleMarker([lat,lon],{radius:9,fillColor:'#00FFB2',color:'#00FFB2',weight:2,opacity:1,fillOpacity:0.9})
+    .bindPopup('<b style="color:#00FFB2;">📍 Search Center</b>').addTo(map);
+  radiusCircle=L.circle([lat,lon],{radius:radiusM,color:'#7B61FF',fillColor:'#7B61FF',fillOpacity:0.05,weight:1.5,dashArray:'6,6'}).addTo(map);
+
+  results.forEach(poi=>{
+    const color=TYPE_COLORS[poi.type]||'#888', icon=TYPE_ICONS[poi.type]||'📌';
+    const poss=Math.round((poi.possibility||0)*100);
+    const addr   = poi.address || '';
+    const area   = poi.area    || '';
+    const city   = poi.city    || 'Hyderabad';
+    const state  = poi.state   || 'Telangana';
+    const pin    = poi.pincode ? ' — ' + poi.pincode : '';
+    const phone  = poi.phone   ? `<div style="font-size:11px;color:#8B95A8;margin-bottom:2px;">📞 ${poi.phone}</div>` : '';
+    const hours  = poi.hours   ? `<div style="font-size:11px;color:#8B95A8;margin-bottom:2px;">🕐 ${poi.hours}</div>` : '';
+    const source = poi.source  ? `<div style="font-size:9px;color:#5A6070;margin-top:4px;font-style:italic;">Source: ${poi.source}</div>` : '';
+
+    // Build address display
+    const addrLine = addr && addr !== 'Hyderabad, Telangana'
+      ? addr
+      : (area ? `${area}, ${city}, ${state}${pin}` : `${city}, ${state}${pin}`);
+
+    L.marker([poi.lat,poi.lon],{icon:L.divIcon({
+      html:`<div style="background:${color};width:30px;height:30px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);border:2px solid #fff4;box-shadow:0 2px 8px #0008;display:flex;align-items:center;justify-content:center;"><span style="transform:rotate(45deg);font-size:13px;">${icon}</span></div>`,
+      className:'',iconSize:[30,30],iconAnchor:[15,30]
+    })}).bindPopup(`
+      <div style="font-family:Inter,sans-serif;min-width:220px;max-width:280px;">
+        <div style="font-weight:700;font-size:13px;margin-bottom:4px;color:#111;">${poi.name}</div>
+        <div style="display:flex;gap:5px;margin-bottom:8px;flex-wrap:wrap;">
+          <span style="background:${color}20;color:${color};padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;">${(poi.category||poi.type).toUpperCase()}</span>
+          <span style="background:#88888815;color:#555;padding:2px 8px;border-radius:10px;font-size:10px;">⭐ ${poi.rating||'N/A'}</span>
+        </div>
+        <div style="font-size:11px;color:#444;margin-bottom:3px;line-height:1.5;">📍 ${addrLine}</div>
+        ${phone}${hours}
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding-top:6px;border-top:1px solid #eee;">
+          <span style="font-size:11px;color:#555;">📏 ${poi.distance_m}m away</span>
+          <span style="font-size:12px;font-weight:700;color:#00AA7A;">Possibility: ${poss}%</span>
+        </div>
+        <div style="background:#eee;border-radius:3px;height:4px;overflow:hidden;margin-top:4px;"><div style="background:linear-gradient(90deg,#7B61FF,#00FFB2);width:${poss}%;height:100%;"></div></div>
+        ${source}
+      </div>`,{maxWidth:290}).addTo(cluster);
+  });
+
+  if(results.length>0) map.fitBounds(L.latLngBounds([[lat,lon],...results.map(r=>[r.lat,r.lon])]).pad(0.2));
+}
+
+// ── Results table ─────────────────────────────────────────────────────────────
+function updateTable(results,elapsed){
+  const tbody=document.getElementById('results-tbody');
+  document.getElementById('result-badge').textContent=results.length+' results';
+  document.getElementById('result-summary').textContent=results.length+' places found · '+elapsed+'s';
+
+  if(!results.length){
+    tbody.innerHTML=`<tr><td colspan="6" style="text-align:center;padding:24px;color:var(--text3);font-family:'Space Mono',monospace;font-size:11px;">No results found. Try a broader query or different location.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML=results.map((r,i)=>{
+    const poss  = Math.round((r.possibility||0)*100);
+    const color = TYPE_COLORS[r.type]||'#888';
+    const icon  = TYPE_ICONS[r.type]||'📌';
+
+    // Build precise address display
+    const area  = r.area    || '';
+    const city  = r.city    || 'Hyderabad';
+    const state = r.state   || 'Telangana';
+    const pin   = r.pincode || '';
+    const addr  = r.address || '';
+
+    // Line 1: street address (if real OSM address exists)
+    const addrLine1 = (addr && addr !== 'Hyderabad' && addr !== 'Hyderabad, Telangana')
+      ? addr
+      : '';
+    // Line 2: area, city, state, pincode
+    const addrLine2Parts = [area, city, state].filter(x=>x && x!==area||x===city||x===state);
+    const uniqueParts = [...new Set([area, city, state].filter(Boolean))];
+    const addrLine2 = uniqueParts.join(', ') + (pin ? ' — ' + pin : '');
+
+    const phoneHtml = r.phone
+      ? `<div style="font-size:10px;color:#8B95A8;margin-top:1px;">📞 ${r.phone}</div>`
+      : '';
+    const hoursHtml = r.hours
+      ? `<div style="font-size:10px;color:#10B981;margin-top:1px;">🕐 ${r.hours}</div>`
+      : '';
+
+    return `<tr class="slide-up" style="animation-delay:${i*0.04}s">
+      <td style="max-width:180px;">
+        <div style="font-weight:600;color:var(--text,#E2E8F0);margin-bottom:2px;">${icon} ${r.name}</div>
+        <div style="font-size:10px;color:#5A6070;">${r.category||r.type}</div>
+      </td>
+      <td><span class="badge badge-${r.type}">${r.type}</span></td>
+      <td style="font-family:'Space Mono',monospace;color:#8B95A8;white-space:nowrap;">${r.distance_m}m</td>
+      <td style="color:#F59E0B;font-family:'Space Mono',monospace;white-space:nowrap;">⭐ ${r.rating||'N/A'}</td>
+      <td style="min-width:200px;max-width:260px;">
+        ${addrLine1 ? `<div style="font-size:11px;color:#C4C9D4;margin-bottom:1px;">📍 ${addrLine1}</div>` : ''}
+        <div style="font-size:11px;color:#8B95A8;">${addrLine2}</div>
+        ${phoneHtml}${hoursHtml}
+      </td>
+      <td style="min-width:120px;">
+        <div style="display:flex;align-items:center;gap:6px;">
+          <div class="poss-bar"><div class="poss-fill" style="width:${poss}%"></div></div>
+          <span style="font-family:'Space Mono',monospace;font-size:11px;font-weight:700;color:#00FFB2;min-width:28px;">${poss}%</span>
+        </div>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+// ── Suggestions ───────────────────────────────────────────────────────────────
+async function loadSuggestions(){
+  try{
+    const r=await fetch('/api/suggestions'), data=await r.json();
+    document.getElementById('suggestion-chips').innerHTML=data.suggestions.slice(0,5).map(s=>
+      `<button class="chip" onclick="setQ('${s.replace(/'/g,"\\'")}')"> ${s}</button>`).join('');
+  }catch(e){ console.warn('Suggestions failed',e); }
+}
+function setQ(q){ document.getElementById('query-input').value=q; document.getElementById('char-count').textContent=q.length+' chars'; }
+
+// ── History ───────────────────────────────────────────────────────────────────
+const localHist=[];
+function updateHistory(){
+  const box=document.getElementById('history-list');
+  document.getElementById('hist-count').textContent=localHist.length;
+  if(!localHist.length){ box.innerHTML='<div style="text-align:center;padding:20px;color:var(--text3);font-size:11px;">No queries yet</div>'; return; }
+  box.innerHTML=[...localHist].reverse().slice(0,8).map(h=>`
+    <div onclick="setQ('${h.query.replace(/'/g,"\\'")}');"
+         style="padding:7px 8px;border-radius:7px;cursor:pointer;transition:background 0.2s;"
+         onmouseover="this.style.background='var(--bg3)'" onmouseout="this.style.background='transparent'">
+      <div style="font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+        <span style="color:var(--accent);margin-right:5px;">▸</span>${h.query}
+      </div>
+      <div style="font-size:10px;color:var(--text3);font-family:'Space Mono',monospace;margin-top:2px;">${h.count} results · ${h.elapsed}s</div>
+    </div>`).join('');
+}
+
+function showActions(suggestions){
+  const panel=document.getElementById('action-panel');
+  if(!suggestions||!suggestions.length){panel.style.display='none';return;}
+  panel.style.display='block';
+  document.getElementById('action-chips').innerHTML=suggestions.map(s=>
+    `<button class="chip" onclick="setQ('${s.replace(/'/g,"\\'")}');executeQuery();">${s}</button>`).join('');
+}
+
+// ── MAIN EXECUTE ──────────────────────────────────────────────────────────────
+async function executeQuery(){
+  const query=document.getElementById('query-input').value.trim();
+  if(!query){ alert('Please enter a query first!'); return; }
+
+  document.getElementById('map-loading').style.display='flex';
+  document.getElementById('radius-badge').textContent='Searching...';
+  document.getElementById('run-btn').disabled=true;
+  document.getElementById('run-btn').textContent='Processing...';
+
+  addChat(query,true);
+  AGENT_DEFS.forEach(a=>setAgent(a.id,'thinking','Activating...'));
+
+  try{
+    const resp=await fetch('/api/query',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query,session_id:SESSION_ID})});
+    if(!resp.ok) throw new Error('HTTP '+resp.status);
+    const data=await resp.json();
+    console.log('Results:',data.results?.length,'Agents:',data.agent_log?.length);
+
+    playAgents(data.agent_log||[]);
+    if(data.fuzzy_info) updateFuzzy(data.fuzzy_info);
+
+    const coords=(data.entities&&data.entities.location_coords);
+    const radiusM=(data.fuzzy_info&&data.fuzzy_info.radius_m)||2000;
+    updateMap(data.results||[],coords,radiusM);
+    document.getElementById('radius-badge').textContent=((radiusM/1000).toFixed(1))+'km radius';
+    updateTable(data.results||[],data.elapsed_seconds||0);
+
+    if(data.clarification) setTimeout(()=>addChat(data.clarification,false,'🔍 Clarification Agent'),400);
+    if(data.explanation)   setTimeout(()=>addChat(data.explanation,false,'📍 Spatial Analyst'),1000);
+
+    showActions(data.suggestions);
+    localHist.push({query,count:(data.results||[]).length,elapsed:data.elapsed_seconds||0});
+    updateHistory();
+
+  }catch(err){
+    console.error('Query error:',err);
+    addChat('Error: '+err.message,false,'⚠️ System');
+    AGENT_DEFS.forEach(a=>setAgent(a.id,'idle','Error'));
+  }
+
+  document.getElementById('map-loading').style.display='none';
+  document.getElementById('run-btn').disabled=false;
+  document.getElementById('run-btn').textContent='Run Query →';
+}
+
+// ── Input listeners ───────────────────────────────────────────────────────────
+document.getElementById('query-input').addEventListener('input',e=>{ document.getElementById('char-count').textContent=e.target.value.length+' chars'; });
+document.getElementById('query-input').addEventListener('keydown',e=>{ if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();executeQuery();} });
+
+// ── Boot ──────────────────────────────────────────────────────────────────────
+initAgents(); loadSuggestions(); updateHistory();
+addChat("Hello! I'm your AI spatial assistant. Type a query like \"Find hospitals near Charminar\" and press Enter.",false,'🤖 Assistant');
+</script>
+</body>
+</html>
